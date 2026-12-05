@@ -35,6 +35,12 @@
 // support one scheme for simplicity.
 STATIC_ASSERT(pointer_tagging_scheme, USE_FLONUM);
 
+// ZJIT's checked-in binding for rb_control_frame_t doesn't include bp_check, so ZJIT would get
+// the size of a control frame wrong in a build that has it.
+#if VM_DEBUG_BP_CHECK
+#error "ZJIT does not support VM_DEBUG_BP_CHECK"
+#endif
+
 enum zjit_struct_offsets {
     ISEQ_BODY_OFFSET_PARAM = offsetof(struct rb_iseq_constant_body, param),
     ISEQ_BODY_OFFSET_OUTER_VARIABLES = offsetof(struct rb_iseq_constant_body, outer_variables),
