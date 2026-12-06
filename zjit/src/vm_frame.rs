@@ -333,8 +333,8 @@ impl FrameLayout {
 ///
 /// An argument's number isn't its local table index once optional parameters are omitted. Given
 /// `def f(a = 0, k:)`, `f(k: 9)` passes `9` right after `self`, but the interpreter expects `k`
-/// in the local after `a`. The JIT entry and the inliner both need that mapping, so they get it
-/// from here rather than each working it out.
+/// in the local after `a`. The JIT entry, the inliner, and the function stub all need that
+/// mapping, so they get it from here rather than each working it out.
 pub struct ArgumentLayout {
     num_locals: usize,
     param_size: usize,
@@ -389,9 +389,28 @@ impl ArgumentLayout {
         Some(1 + local - skipped_opts)
     }
 
+    /// Returns a `(native argument, local)` pair for each parameter the caller passed. It only
+    /// visits the parameters, so it stays cheap for a callee with a lot of other locals.
+    pub fn spills(&self) -> impl Iterator<Item = (usize, usize)> + '_ {
+        (0..self.omitted.start).chain(self.omitted.end..self.param_size).map(|local| {
+            let arg = self.native_arg_index(local).expect("every parameter outside the omitted optionals is passed");
+            (arg, local)
+        })
+    }
+
     /// Returns whether the callee has a block parameter. If so, the block handler is its argument.
     pub fn has_block_param(&self) -> bool {
         self.block_local.is_some()
+    }
+
+    /// Returns the optional parameters the caller omitted, as a range of local table indexes.
+    pub fn omitted_optionals(&self) -> Range<usize> {
+        self.omitted.clone()
+    }
+
+    /// Returns the locals that aren't parameters, as a range of local table indexes.
+    pub fn extra_locals(&self) -> Range<usize> {
+        self.param_size..self.num_locals
     }
 }
 

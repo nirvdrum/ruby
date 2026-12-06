@@ -6,6 +6,7 @@ use crate::backend::lir::Assembler;
 use crate::cast::IntoUsize;
 use crate::codegen::max_iseq_versions;
 use crate::cruby::*;
+use crate::vm_frame::ArgumentLayout;
 use crate::hir::{Insn, iseq_to_hir};
 use crate::options::{CallThreshold, disable_hir_opt, get_option, rb_zjit_prepare_options, set_call_threshold, set_inline_threshold, set_max_versions, set_mem_bytes, set_num_exits_until_invalidate};
 use crate::payload::IseqVersion;
@@ -233,6 +234,77 @@ fn test_function_stub_profiles_before_compiling() {
     // The following hit observes a completed profiling window and compiles.
     assert_eq!(VALUE::fixnum_from_usize(2), eval("zjit_profile_stub_entry(true)"));
     assert_eq!(1, get_or_create_iseq_payload(target_iseq).versions.len());
+}
+
+#[test]
+fn test_function_stub_exit_with_optional_keyword_bits_and_block() {
+    rb_zjit_prepare_options();
+    set_inline_threshold(0);
+    let num_profiles = get_option!(num_profiles);
+    let call_threshold = CallThreshold::from(num_profiles) + 2;
+    set_call_threshold(call_threshold);
+
+    // With a known receiver, the caller can compile a direct call without profiling the callee
+    // first. So, the first time the stub is hit it has to resume in the interpreter.
+    eval(&format!(r#"
+        def zjit_stub_fallback_kw_default = 2
+
+        class Integer
+          def zjit_stub_fallback_target(req, a = 10, b = 20, tail:, k: zjit_stub_fallback_kw_default, &blk)
+            [req, a, b, tail, k, blk.call]
+          end
+        end
+
+        def zjit_stub_fallback_entry(run)
+          1.zjit_stub_fallback_target(1, tail: 9) {{ 3 }} if run
+        end
+
+        i = 0
+        while i < {call_threshold}
+          zjit_stub_fallback_entry(false)
+          i += 1
+        end
+    "#));
+
+    let entry_iseq = get_method_iseq("self", "zjit_stub_fallback_entry");
+    let entry_payload = get_or_create_iseq_payload(entry_iseq);
+    let entry_version = unsafe { entry_payload.versions.last().unwrap().as_ref() };
+    assert_eq!(1, entry_version.outgoing.len(), "expected a JIT-to-JIT function stub");
+
+    let target_iseq = get_method_iseq("1", "zjit_stub_fallback_target");
+    assert!(get_or_create_iseq_payload(target_iseq).versions.is_empty());
+
+    // The required keyword has to be spilled past both omitted positionals. The keyword bits
+    // and the block have to survive the handoff as well.
+    let call = "zjit_stub_fallback_entry(true)";
+    let expected = "[1, 10, 20, 9, 2, 3]";
+    assert_eq!(expected, inspect(call));
+    assert!(get_or_create_iseq_payload(target_iseq).versions.is_empty());
+
+    for _ in 0..num_profiles {
+        assert_eq!(expected, inspect(call));
+    }
+
+    // A version is recorded for a failed compile too, so check that this one succeeded. Then
+    // make the call once more so that it runs the compiled callee.
+    let target_payload = get_or_create_iseq_payload(target_iseq);
+    let target_version = unsafe { target_payload.versions.last().unwrap().as_ref() };
+    assert!(matches!(target_version.status, IseqStatus::Compiled(_)));
+    assert_eq!(expected, inspect(call));
+}
+
+#[test]
+fn test_argument_layout_for_optional_keyword_and_block() {
+    eval("def zjit_argument_layout_target(a, b = 1, *r, c, k:, &blk); end");
+    let iseq = get_method_iseq("self", "zjit_argument_layout_target");
+
+    // The locals are [a, b, r, c, k, kw_bits, blk]. The stub skips an omitted optional, but
+    // it still has to spill everything after it into the right local.
+    let omitted = ArgumentLayout::new(iseq, 0);
+    assert!(omitted.spills().eq([(1, 0), (2, 2), (3, 3), (4, 4), (5, 5), (6, 6)]));
+
+    let filled = ArgumentLayout::new(iseq, 1);
+    assert!(filled.spills().eq([(1, 0), (2, 1), (3, 2), (4, 3), (5, 4), (6, 5), (7, 6)]));
 }
 
 #[test]
