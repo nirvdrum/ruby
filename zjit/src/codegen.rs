@@ -3833,7 +3833,7 @@ fn gen_push_frame(asm: &mut Assembler, layout: FrameLayout, frame: ControlFrame)
         // C frames don't have a PC and ISEQ in normal operation. ISEQ frames set PC on gen_write_jit_frame().
         // When runtime checks are enabled we poison the PC for C frames so accidental reads stand out.
         if let Some(pc) = PC_POISON {
-            asm.mov(Cfp::CURRENT.pc(), Opnd::const_ptr(pc));
+            asm.mov(Cfp::CALLEE.pc(), Opnd::const_ptr(pc));
         }
         let new_sp = asm.lea(layout.sp());
         asm.mov(Cfp::CALLEE.sp(), new_sp);
