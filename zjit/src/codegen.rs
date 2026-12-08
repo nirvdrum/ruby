@@ -31,7 +31,7 @@ use crate::hir::{BlockHandler, CCallVariadicData, CCallWithFrameData, CondBranch
 use crate::hir_type::{types, Type};
 use crate::options::{get_option, InlineDepth, DEFAULT_MAX_VERSIONS};
 use crate::cast::IntoUsize;
-use crate::vm_frame::{ArgumentLayout, Cfp, EnvField, Ep, FrameLayout, ep_local_slot, local_idx_to_bp_slot, locals_base_bp_slot, sp_slot};
+use crate::vm_frame::{ArgumentLayout, BpSlot, Cfp, EnvField, Ep, FrameLayout, ep_local_slot, local_idx_to_bp_slot, locals_base_bp_slot, sp_slot};
 
 /// Maximum number of compiled versions per ISEQ.
 /// Configurable via --zjit-max-versions.
@@ -3639,30 +3639,30 @@ fn gen_spill_stack(jit: &JITState, asm: &mut Assembler, function: &Function, sta
     gen_incr_counter(asm, Counter::vm_write_stack_count);
     asm_comment!(asm, "spill stack");
 
-    let mut offset = state.stack_size() as i32;
+    let mut slot = BpSlot::try_from(state.stack_size()).expect("stack size does not fit in i32");
     // Whether the cursor is in a frame's locals area; see StackMapEntry::SkipVmEnvData.
     let mut locals_area = false;
     for entry in build_stack_map(jit, function, state) {
         match entry {
             // Skip over locals in stack memory
             StackMapEntry::Opnd(_) if locals_area => {
-                offset -= 1;
+                slot -= 1;
             }
             StackMapEntry::Opnd(opnd) => {
-                offset -= 1;
-                asm.mov(sp_slot(offset), opnd);
+                slot -= 1;
+                asm.mov(sp_slot(slot), opnd);
             }
             StackMapEntry::Skip(skip) => {
-                offset -= skip as i32;
+                slot -= skip;
             }
             StackMapEntry::SkipVmEnvData => {
-                offset -= VM_ENV_DATA_SIZE as i32;
+                slot -= VM_ENV_DATA_SIZE.to_usize();
                 locals_area = true;
             }
             StackMapEntry::PrevFrame { receiver } => {
                 // The inlined callee's receiver slot, if any. Like Skip(receiver as usize),
                 // but it also switches frames on the decoder side.
-                offset -= i32::from(receiver);
+                slot -= usize::from(receiver);
                 locals_area = false;
             }
             // Only gen_prepare_non_leaf_call() prepends this, and it doesn't spill.
@@ -4044,7 +4044,7 @@ c_callable! {
                     rb_set_cfp_sp(cfp, sp);
 
                     let args = ArgumentLayout::new(iseq, num_opts_filled.to_usize());
-                    let frame_base = sp.offset(locals_base_bp_slot(args.num_locals()) as isize);
+                    let frame_base = locals_base_bp_slot(args.num_locals()).ptr_from(sp);
                     let locals = slice::from_raw_parts_mut(frame_base, args.num_locals());
                     locals[args.omitted_optionals()].fill(Qnil);
                     locals[args.extra_locals()].fill(Qnil);
