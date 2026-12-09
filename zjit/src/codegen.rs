@@ -31,7 +31,7 @@ use crate::hir::{BlockHandler, CCallVariadicData, CCallWithFrameData, CondBranch
 use crate::hir_type::{types, Type};
 use crate::options::{get_option, InlineDepth, DEFAULT_MAX_VERSIONS};
 use crate::cast::IntoUsize;
-use crate::vm_frame::{ArgumentLayout, BpSlot, Cfp, EnvField, Ep, FrameLayout, ep_local_slot, local_idx_to_bp_slot, locals_base_bp_slot, sp_slot};
+use crate::vm_frame::{ArgumentLayout, BpSlot, Cfp, EnvField, Ep, FrameLayout, ep_local_slot, locals_base_bp_slot, sp_slot};
 
 /// Maximum number of compiled versions per ISEQ.
 /// Configurable via --zjit-max-versions.
@@ -4153,8 +4153,7 @@ fn gen_function_stub(cb: &mut CodeBlock, iseq_call: IseqCallRef) -> Result<CodeP
     // straight into the local slots the interpreter expects, so the exit path only has to fill
     // the slots that no argument initializes.
     let args = ArgumentLayout::new(iseq_call.iseq.get(), iseq_call.jit_entry_idx.to_usize());
-    let local_size = args.num_locals();
-    for (c_arg_idx, local_idx) in args.spills() {
+    for (c_arg_idx, destination) in args.spills() {
         let src = match lir::c_arg_location(c_arg_idx) {
             CArgLocation::Reg(reg) => reg,
             CArgLocation::StackSlot(slot) => {
@@ -4166,10 +4165,7 @@ fn gen_function_stub(cb: &mut CodeBlock, iseq_call: IseqCallRef) -> Result<CodeP
                 scratch_reg
             }
         };
-        asm.store(
-            sp_slot(local_idx_to_bp_slot(local_size, local_idx)),
-            src,
-        );
+        asm.store(sp_slot(destination), src);
     }
 
     // Call function_stub_hit using the shared trampoline. See `gen_function_stub_hit_trampoline`.

@@ -182,10 +182,7 @@ pub fn locals_base_bp_slot(local_table_size: usize) -> BpSlot {
 
 /// Returns the slot index, relative to BP, of the local variable at `local_idx` in a frame whose
 /// ISEQ has `local_table_size` locals. The result is negative because locals sit below BP.
-///
-/// The function stub uses this to find the callee's locals. All it has to work from is the
-/// callee's ISEQ and its SP register.
-pub fn local_idx_to_bp_slot(local_table_size: usize, local_idx: usize) -> BpSlot {
+fn local_idx_to_bp_slot(local_table_size: usize, local_idx: usize) -> BpSlot {
     assert!(local_idx < local_table_size, "local {local_idx} is outside the {local_table_size} locals");
     BpSlot(locals_base_bp_slot(local_table_size).0 + i32::try_from(local_idx).unwrap())
 }
@@ -466,12 +463,12 @@ impl ArgumentLayout {
         Some(1 + local - skipped_opts)
     }
 
-    /// Returns a `(native argument, local)` pair for each parameter the caller passed. It only
-    /// visits the parameters, so it stays cheap for a callee with a lot of other locals.
-    pub fn spills(&self) -> impl Iterator<Item = (usize, usize)> + '_ {
+    /// Pairs each native argument the stub spills with its slot in the callee's frame.
+    /// An omitted optional has a local slot but no native argument.
+    pub fn spills(&self) -> impl Iterator<Item = (usize, BpSlot)> + '_ {
         (0..self.omitted.start).chain(self.omitted.end..self.param_size).map(|local| {
             let arg = self.native_arg_index(local).expect("every parameter outside the omitted optionals is passed");
-            (arg, local)
+            (arg, local_idx_to_bp_slot(self.num_locals, local))
         })
     }
 
@@ -494,10 +491,27 @@ impl ArgumentLayout {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::cruby::{eval, get_method_iseq};
 
     #[test]
     #[should_panic(expected = "outside")]
     fn local_past_end_cannot_address_me_cref() {
         local_idx_to_bp_slot(2, 2);
+    }
+
+    #[test]
+    fn test_argument_layout_for_optional_keyword_and_block() {
+        eval("def zjit_argument_layout_target(a, b = 1, *r, c, k:, &blk); _extra = a; end");
+        let iseq = get_method_iseq("self", "zjit_argument_layout_target");
+
+        // The locals are [a, b, r, c, k, kw_bits, blk, _extra], followed by three environment
+        // slots. Omitting b leaves its slot at BP-10 empty without skipping a native argument.
+        let omitted = ArgumentLayout::new(iseq, 0);
+        let slots = [-11, -9, -8, -7, -6, -5].map(BpSlot);
+        assert!(omitted.spills().eq((1..).zip(slots)));
+
+        let filled = ArgumentLayout::new(iseq, 1);
+        let slots = [-11, -10, -9, -8, -7, -6, -5].map(BpSlot);
+        assert!(filled.spills().eq((1..).zip(slots)));
     }
 }

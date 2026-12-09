@@ -6,7 +6,6 @@ use crate::backend::lir::Assembler;
 use crate::cast::IntoUsize;
 use crate::codegen::max_iseq_versions;
 use crate::cruby::*;
-use crate::vm_frame::ArgumentLayout;
 use crate::hir::{Insn, iseq_to_hir};
 use crate::options::{CallThreshold, disable_hir_opt, get_option, rb_zjit_prepare_options, set_call_threshold, set_inline_threshold, set_max_versions, set_mem_bytes, set_num_exits_until_invalidate};
 use crate::payload::IseqVersion;
@@ -291,20 +290,6 @@ fn test_function_stub_exit_with_optional_keyword_bits_and_block() {
     let target_version = unsafe { target_payload.versions.last().unwrap().as_ref() };
     assert!(matches!(target_version.status, IseqStatus::Compiled(_)));
     assert_eq!(expected, inspect(call));
-}
-
-#[test]
-fn test_argument_layout_for_optional_keyword_and_block() {
-    eval("def zjit_argument_layout_target(a, b = 1, *r, c, k:, &blk); end");
-    let iseq = get_method_iseq("self", "zjit_argument_layout_target");
-
-    // The locals are [a, b, r, c, k, kw_bits, blk]. The stub skips an omitted optional, but
-    // it still has to spill everything after it into the right local.
-    let omitted = ArgumentLayout::new(iseq, 0);
-    assert!(omitted.spills().eq([(1, 0), (2, 2), (3, 3), (4, 4), (5, 5), (6, 6)]));
-
-    let filled = ArgumentLayout::new(iseq, 1);
-    assert!(filled.spills().eq([(1, 0), (2, 1), (3, 2), (4, 3), (5, 4), (6, 5), (7, 6)]));
 }
 
 #[test]
