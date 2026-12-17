@@ -8046,7 +8046,11 @@ impl Function {
 
     /// Remove duplicate PatchPoint instructions within each basic block.
     /// Two PatchPoints are redundant if they assert the same Invariant and no
-    /// intervening instruction could invalidate it (i.e., writes to PatchPoint).
+    /// intervening instruction could invalidate it (i.e., writes to PatchPoint)
+    /// or writes to Allocator, as every instruction that may allocate does. An
+    /// allocation can run a GC that stops this Ractor at a VM barrier, where
+    /// another Ractor can invalidate the Invariant. This Ractor has passed the
+    /// first PatchPoint by then, so only the second can make it side-exit.
     fn remove_redundant_patch_points(&mut self) {
         for block_id in self.reverse_post_order() {
             let mut seen = HashSet::new();
@@ -8060,7 +8064,7 @@ impl Function {
                     if !seen.insert(invariant) {
                         continue;
                     }
-                } else if insn.effects_of().write_bits().overlaps(abstract_heaps::PatchPoint) {
+                } else if insn.effects_of().write_bits().overlaps(abstract_heaps::PatchPoint.union(abstract_heaps::Allocator)) {
                     seen.clear();
                 }
                 new_insns.push(insn_id);

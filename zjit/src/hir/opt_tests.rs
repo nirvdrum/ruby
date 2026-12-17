@@ -3041,6 +3041,7 @@ mod hir_opt_tests {
           v14:Fixnum[10] = Const Value(10)
           v16:Fixnum[20] = Const Value(20)
           v18:Fixnum[30] = Const Value(30)
+          PatchPoint MethodRedefined(#<Class:#<Object>>@0x1000, target@0x1008, cme:0x1010)
           PushInlineFrame :target, v44 (0x1038), num_args=3
           v122:Fixnum[4] = Const Value(4)
           v137:ArrayExact = NewArray v14, v16, v18, v122
@@ -4788,6 +4789,7 @@ mod hir_opt_tests {
           PatchPoint NoSingletonClass(Module@0x1010)
           PatchPoint MethodRedefined(Module@0x1010, name@0x1018, cme:0x1020)
           v34:StringExact|NilClass = CCall v14, :Module#name@0x1048
+          PatchPoint NoEPEscape(test)
           v24:Fixnum[1] = Const Value(1)
           CheckInterrupts
           Return v24
@@ -6644,6 +6646,7 @@ mod hir_opt_tests {
           v22:Fixnum[2] = Const Value(2)
           v24:Fixnum[4] = Const Value(4)
           v26:Fixnum[3] = Const Value(3)
+          PatchPoint MethodRedefined(#<Class:#<Object>>@0x1000, foo@0x1008, cme:0x1010)
           v43:Fixnum[0] = Const Value(0)
           PushInlineFrame :foo, v37 (0x1038), num_args=5
           v90:ArrayExact = NewArray v22, v26
@@ -6687,6 +6690,7 @@ mod hir_opt_tests {
           v20:Fixnum[2] = Const Value(2)
           v22:Fixnum[40] = Const Value(40)
           v24:Fixnum[30] = Const Value(30)
+          PatchPoint MethodRedefined(#<Class:#<Object>>@0x1000, foo@0x1008, cme:0x1010)
           v42:Fixnum[0] = Const Value(0)
           PushInlineFrame :foo, v35 (0x1038), num_args=5
           v93:ArrayExact = NewArray v18, v20, v24, v22
@@ -12058,10 +12062,12 @@ mod hir_opt_tests {
           WriteBarrier v21, v15
           v39:CShape[0x1008] = Const CShape(0x1008)
           StoreField v21, :shape_id@0x1003, v39
+          PatchPoint NoEPEscape(initialize)
           StoreField v21, :@c@0x1009, v16
           WriteBarrier v21, v16
           v53:CShape[0x100a] = Const CShape(0x100a)
           StoreField v21, :shape_id@0x1003, v53
+          PatchPoint NoEPEscape(initialize)
           CheckInterrupts
           Return v16
         ");
@@ -13541,6 +13547,7 @@ mod hir_opt_tests {
           v11:ArrayExact = ArrayDup v10
           PatchPoint NoSingletonClass(Array@0x1008)
           PatchPoint MethodRedefined(Array@0x1008, map@0x1010, cme:0x1018)
+          v153:NilClass = Const Value(nil)
           v154:NilClass = Const Value(nil)
           v155:NilClass = Const Value(nil)
           PushInlineFrame :map, v11 (0x1040), num_args=0, block=0x1060
@@ -15362,6 +15369,7 @@ mod hir_opt_tests {
           StoreField v16, :b@0x10a2, v53
           PatchPoint NoEPEscape(reinit)
           PopInlineFrame
+          PatchPoint NoEPEscape(test)
           CheckInterrupts
           Return v53
         ");
@@ -22666,6 +22674,7 @@ mod hir_opt_tests {
           PatchPoint NoEPEscape(test)
           PatchPoint MethodRedefined(#<Class:C>@0x1040, name@0x1048, cme:0x1050)
           v34:StringExact|NilClass = CCall v30, :Module#name@0x1078
+          PatchPoint NoEPEscape(test)
           CheckInterrupts
           Return v34
         ");
@@ -25927,6 +25936,7 @@ mod hir_opt_tests {
           v11:ArrayExact = ArrayDup v10
           PatchPoint NoSingletonClass(Array@0x1008)
           PatchPoint MethodRedefined(Array@0x1008, each@0x1010, cme:0x1018)
+          v117:NilClass = Const Value(nil)
           PushInlineFrame :each, v11 (0x1040), num_args=0, block=0x1060
           v55:Fixnum[0] = Const Value(0)
           Jump bb10(v55)
@@ -29290,16 +29300,21 @@ mod hir_opt_tests {
           StoreField v85, :shape_id@0x1088, v134
           PopInlineFrame
           v42:NilClass = Const Value(nil)
+          PatchPoint StableConstantNames(0x1000, Point)
           v45:ClassSubclass[Point@0x1008] = Const Value(VALUE(0x1008))
           v47:Fixnum[1] = Const Value(1)
           v49:Fixnum[2] = Const Value(2)
+          PatchPoint MethodRedefined(Point@0x1008, new@0x1009, cme:0x1010)
           v95:ObjectSubclass[class_exact:Point] = ObjectAllocClass Point:VALUE(0x1008)
+          PatchPoint NoSingletonClass(Point@0x1008)
+          PatchPoint MethodRedefined(Point@0x1008, initialize@0x1038, cme:0x1040)
           PushInlineFrame :initialize, v95 (0x1068), num_args=2
           v155:CShape = LoadField v95, :shape_id@0x1088
           v156:CShape[0x1089] = GuardBitEquals v155, CShape(0x1089) recompile
           StoreField v95, :@x@0x108a, v47
           v159:CShape[0x108b] = Const CShape(0x108b)
           StoreField v95, :shape_id@0x1088, v159
+          PatchPoint NoEPEscape(initialize)
           StoreField v95, :@y@0x108c, v49
           v173:CShape[0x108d] = Const CShape(0x108d)
           StoreField v95, :shape_id@0x1088, v173
@@ -31458,6 +31473,7 @@ mod hir_opt_tests {
           WriteBarrier v40, v10
           v29:CShape[0x10d6] = Const CShape(0x10d6)
           StoreField v40, :shape_id@0x10d3, v29
+          PatchPoint NoEPEscape(test)
           CheckInterrupts
           Return v10
         ");
